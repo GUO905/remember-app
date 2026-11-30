@@ -130,17 +130,33 @@ function addDays(dateStr, days) {
   return `${y}-${m}-${day}`;
 }
 
+// 根据起始时间和结束时间算记账天数（含首尾两天）
+// 兼容旧数据：旧配置只有 days 没有 endDate，就用 days 反推
+function getPlanDays(plan) {
+  if (plan.endDate) {
+    const diff = Math.round((parseDate(plan.endDate) - parseDate(plan.startDate)) / 86400000);
+    return diff + 1;
+  }
+  return plan.days || 1;
+}
+
+// 拿到周期的结束日期（兼容新旧数据）
+function getPlanEndDate(plan) {
+  return plan.endDate || addDays(plan.startDate, (plan.days || 1) - 1);
+}
+
 // 计算今天是周期的第几天（从 1 开始），超出范围会夹到边界
 // 返回 { elapsed: 已过天数(含今天), total: 总天数, left: 剩余天数, percent: 进度百分比 }
 function calcPeriod(plan) {
   const today = getToday();
   const start = plan.startDate;
+  const total = getPlanDays(plan);
   // 相差天数 = (今天 - 开始日期) / 一天的毫秒数
   const diff = Math.round((parseDate(today) - parseDate(start)) / 86400000);
-  const elapsed = Math.min(Math.max(diff + 1, 0), plan.days); // 第几天，最小0，最大总天数
-  const left = Math.max(plan.days - elapsed, 0);              // 剩余天数
-  const percent = plan.days > 0 ? (elapsed / plan.days) * 100 : 0;
-  return { elapsed, total: plan.days, left, percent };
+  const elapsed = Math.min(Math.max(diff + 1, 0), total); // 第几天，最小0，最大总天数
+  const left = Math.max(total - elapsed, 0);              // 剩余天数
+  const percent = total > 0 ? (elapsed / total) * 100 : 0;
+  return { elapsed, total, left, percent };
 }
 
 // 根据分类名找到对应的线性图标，返回一段 SVG
@@ -163,8 +179,8 @@ function renderPlan() {
     return;
   }
 
-  // 周期结束日期 = 开始日期 + 天数 - 1
-  const endDate = addDays(plan.startDate, plan.days - 1);
+  // 周期结束日期（新数据用结束时间，旧数据用开始+天数推算）
+  const endDate = getPlanEndDate(plan);
 
   // 只统计这个周期内的花销（日期在开始~结束之间）
   const records = loadRecords().filter(r => r.date >= plan.startDate && r.date <= endDate);
@@ -207,33 +223,39 @@ function renderPlan() {
 // 实时预览：根据输入框里当前的开始日期和天数，算出还剩多少天
 function updatePlanLive() {
   const box = document.getElementById('planLive');
+  const daysBox = document.getElementById('planDaysAuto');
   const startVal = document.getElementById('planStart').value;
-  const daysVal = document.getElementById('planDays').value;
+  const endVal = document.getElementById('planEnd').value;
 
-  // 两个都没填完就先不显示
-  if (!startVal || !daysVal) {
+  // 两个日期没填完就先不显示
+  if (!startVal || !endVal) {
+    box.innerHTML = '';
+    box.className = 'plan-live';
+    daysBox.innerHTML = '';
+    return;
+  }
+
+  // 用起止日期算天数（含首尾）
+  const days = Math.round((parseDate(endVal) - parseDate(startVal)) / 86400000) + 1;
+
+  if (days < 1) {
+    daysBox.innerHTML = '<span class="plan-live-hint">结束时间要晚于或等于起始时间</span>';
     box.innerHTML = '';
     box.className = 'plan-live';
     return;
   }
 
-  const days = parseInt(daysVal, 10);
-  if (!days || days < 1) {
-    box.innerHTML = '<span class="plan-live-hint">请输入有效的天数</span>';
-    box.className = 'plan-live';
-    return;
-  }
+  // 显示自动算出的天数
+  daysBox.innerHTML = `<span class="days-auto-label">记账天数</span><span class="days-auto-value">${days} 天</span><span class="days-auto-note">（根据起止时间自动计算）</span>`;
 
   // 用一份临时配置走同一套计算逻辑，保证和保存后显示一致
-  const tempPlan = { startDate: startVal, days: days, budget: 0 };
+  const tempPlan = { startDate: startVal, endDate: endVal, budget: 0 };
   const p = calcPeriod(tempPlan);
-  const endDate = addDays(startVal, days - 1);
 
   // 区分三种情况：还没开始 / 进行中 / 已结束
   const today = getToday();
   let status;
   if (today < startVal) {
-    // 还没到开始日期
     const untilStart = Math.round((parseDate(startVal) - parseDate(today)) / 86400000);
     status = `还有 ${untilStart} 天开始`;
   } else if (p.left === 0) {
@@ -247,7 +269,7 @@ function updatePlanLive() {
   box.innerHTML = `
     <span class="plan-live-icon">${calendarIcon}</span>
     <span>共 ${days} 天 · 第 ${p.elapsed} 天 · <strong>${status}</strong></span>
-    <span class="plan-live-end">到 ${formatDate(endDate)}</span>
+    <span class="plan-live-end">到 ${formatDate(endVal)}</span>
   `;
   box.className = 'plan-live show';
 }
@@ -532,8 +554,8 @@ function addRecord() {
 
   renderAll();
 
-  // 保存成功后自动跳到账本页看结果
-  switchPage('page-book');
+  // 保存成功后自动跳到本月预算页看结果
+  switchPage('page-cycle');
 }
 
 // 删除一笔记录
@@ -547,20 +569,28 @@ function deleteRecord(id) {
 // 保存周期与预算
 function savePlanFromForm() {
   const startInput = document.getElementById('planStart');
-  const daysInput = document.getElementById('planDays');
+  const endInput = document.getElementById('planEnd');
   const budgetInput = document.getElementById('planBudget');
 
   if (!startInput.value) {
-    alert('请选择开始日期');
+    alert('请选择起始时间');
     startInput.focus();
     return;
   }
-  const days = parseInt(daysInput.value, 10);
-  if (!days || days < 1) {
-    alert('请输入有效的天数（至少 1 天）');
-    daysInput.focus();
+  if (!endInput.value) {
+    alert('请选择结束时间');
+    endInput.focus();
     return;
   }
+
+  // 用起止日期算天数（含首尾）
+  const days = Math.round((parseDate(endInput.value) - parseDate(startInput.value)) / 86400000) + 1;
+  if (days < 1) {
+    alert('结束时间要晚于或等于起始时间');
+    endInput.focus();
+    return;
+  }
+
   const budget = parseFloat(budgetInput.value);
   if (budgetInput.value === '' || isNaN(budget) || budget < 0) {
     alert('请输入有效的预算金额');
@@ -568,9 +598,11 @@ function savePlanFromForm() {
     return;
   }
 
+  // 起止时间一起存到原本的周期配置模块
   savePlan({
     startDate: startInput.value,
-    days: days,
+    endDate: endInput.value,
+    days: days,       // 保留天数，兼容旧逻辑
     budget: budget
   });
 
@@ -680,11 +712,12 @@ function init() {
   const plan = loadPlan();
   if (plan) {
     document.getElementById('planStart').value = plan.startDate;
-    document.getElementById('planDays').value = plan.days;
+    document.getElementById('planEnd').value = getPlanEndDate(plan); // 新数据用结束时间，旧数据推算
     document.getElementById('planBudget').value = plan.budget;
   } else {
-    // 没设过的话，开始日期默认今天
+    // 没设过的话，起始时间默认今天，结束时间默认 30 天后
     document.getElementById('planStart').value = getToday();
+    document.getElementById('planEnd').value = addDays(getToday(), 29);
   }
 
   // 生成分类按钮
@@ -695,9 +728,9 @@ function init() {
   document.getElementById('savePlanBtn').addEventListener('click', savePlanFromForm);
   document.getElementById('addOtherBtn').addEventListener('click', addOtherBudget);
 
-  // 改动开始日期或天数时，实时更新"还剩多少天"
+  // 改动起止时间时，实时更新天数和"还剩多少天"
   document.getElementById('planStart').addEventListener('change', updatePlanLive);
-  document.getElementById('planDays').addEventListener('input', updatePlanLive);
+  document.getElementById('planEnd').addEventListener('change', updatePlanLive);
 
   // 绑定底部导航：所有带 data-page 的按钮都能切页
   document.querySelectorAll('[data-page]').forEach(btn => {

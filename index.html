@@ -38,14 +38,16 @@
 
         <div class="plan-form">
           <label class="field">
-            <span class="field-label">开始日期</span>
+            <span class="field-label">起始时间</span>
             <input type="date" id="planStart">
           </label>
           <label class="field">
-            <span class="field-label">记账天数</span>
-            <input type="number" id="planDays" inputmode="numeric" placeholder="30" min="1" step="1">
+            <span class="field-label">结束时间</span>
+            <input type="date" id="planEnd">
           </label>
         </div>
+        <!-- 记账天数由起止时间自动算出 -->
+        <div class="plan-days-auto" id="planDaysAuto"></div>
 
         <!-- 改动日期或天数时实时显示剩余天数 -->
         <div class="plan-live" id="planLive"></div>

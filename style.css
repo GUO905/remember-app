@@ -242,8 +242,55 @@ body {
 /* ===== 周期与预算模块 ===== */
 .plan-form {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  /* minmax(0,1fr) 防止窄屏下输入框把列撑破、溢出卡片 */
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
+}
+
+/* grid 子项允许收缩，否则日期内容会顶开布局 */
+.plan-form .field {
+  min-width: 0;
+}
+
+.plan-form .field input {
+  padding: 0 10px;
+}
+
+/* 自动算出的记账天数：做成居中的高亮条 */
+.plan-days-auto {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin: 0 0 16px;
+  padding: 10px 12px;
+  background: var(--primary-tint);
+  border: 1px solid var(--primary-line);
+  border-radius: 10px;
+}
+
+.days-auto-label {
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.days-auto-value {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--primary);
+}
+
+.days-auto-note {
+  font-size: 11px;
+  color: var(--text-3);
+  width: 100%;
+  text-align: center;
+}
+
+/* 天数算不出来时不占地方 */
+.plan-days-auto:empty {
+  display: none;
 }
 
 .plan-live {
@@ -259,9 +306,10 @@ body {
   border: 1px solid var(--primary-line);
   border-radius: 10px;
   padding: 10px 12px;
-  margin: -4px 0 16px;
+  margin: 0 0 16px;
   font-size: 13px;
   color: var(--text-2);
+  min-width: 0;
 }
 
 .plan-live.show strong {
