@@ -195,21 +195,21 @@ body {
   color: var(--primary);
 }
 
-/* 中间凸起的 + 按钮 */
+/* 中间的 + 按钮：留在白色导航栏内，不向上凸出 */
 .tab-add {
   flex: 0 0 60px;
-  width: 56px;
-  height: 56px;
-  margin-top: -22px;
+  width: 50px;
+  height: 50px;
+  margin-top: 0;
   border: none;
-  border-radius: 16px;
+  border-radius: 14px;
   background: linear-gradient(135deg, var(--primary), var(--primary-2));
   color: var(--on-primary);
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  align-self: flex-start;
+  align-self: center;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
 }
 
@@ -240,20 +240,45 @@ body {
 }
 
 /* ===== 周期与预算模块 ===== */
-.plan-form {
-  display: grid;
-  /* minmax(0,1fr) 防止窄屏下输入框把列撑破、溢出卡片 */
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+/* 起始～结束合并成一个框：外观跟其他输入框一致，只是把两个日期放进同一个框 */
+.plan-date-range {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  max-width: 100%;
+  height: 44px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  padding: 0 6px;
+  overflow: hidden;
 }
 
-/* grid 子项允许收缩，否则日期内容会顶开布局 */
-.plan-form .field {
+.plan-date-range input[type="date"] {
+  flex: 1 1 0;
   min-width: 0;
+  width: 100%;
+  height: 42px;
+  border: none;
+  background: transparent;
+  padding: 0;
+  font-size: 16px; /* 保持 16px，避免 iPhone 点日期时自动放大页面 */
+  text-align: center;
+  color: var(--text);
+  outline: none;
+  -webkit-appearance: none;
+  appearance: none;
 }
 
-.plan-form .field input {
-  padding: 0 10px;
+.plan-date-range input[type="date"]:focus {
+  background: transparent;
+}
+
+.range-sep {
+  flex: 0 0 auto;
+  font-size: 13px;
+  color: var(--text-3);
+  padding: 0 4px;
 }
 
 /* 自动算出的记账天数：做成居中的高亮条 */
@@ -573,6 +598,12 @@ body {
 .field input:focus {
   border-color: var(--primary);
   background: var(--card);
+}
+
+/* iPhone 上日期框有默认最小宽度，窄屏会撑出卡片，这里强制收缩 */
+.field input[type="date"] {
+  min-width: 0;
+  max-width: 100%;
 }
 
 /* ===== 分类选择 ===== */

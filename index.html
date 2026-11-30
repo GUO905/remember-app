@@ -36,15 +36,13 @@
       <section class="card">
         <h2 class="card-title">周期与预算</h2>
 
-        <div class="plan-form">
-          <label class="field">
-            <span class="field-label">起始时间</span>
-            <input type="date" id="planStart">
-          </label>
-          <label class="field">
-            <span class="field-label">结束时间</span>
-            <input type="date" id="planEnd">
-          </label>
+        <div class="field plan-date-field">
+          <span class="field-label">起始时间</span>
+          <div class="plan-date-range">
+            <input type="date" id="planStart" aria-label="起始日期">
+            <span class="range-sep">至</span>
+            <input type="date" id="planEnd" aria-label="结束日期">
+          </div>
         </div>
         <!-- 记账天数由起止时间自动算出 -->
         <div class="plan-days-auto" id="planDaysAuto"></div>
