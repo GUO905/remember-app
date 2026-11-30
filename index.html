@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <!-- 这行很关键：让页面按手机屏幕宽度显示，加到手机桌面后才是全屏效果 -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#ff6b6b">
+  <title>reme</title>
+
+  <!-- 手机桌面图标配置 -->
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="reme">
+
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- 顶部：标题 + 本月总支出（所有页面共用） -->
+  <header class="header">
+    <h1>reme</h1>
+    <div class="summary">
+      <span class="summary-label">本月支出</span>
+      <span class="summary-amount" id="monthTotal">¥0.00</span>
+    </div>
+  </header>
+
+  <!-- 页面内容：每个 section 是一个 tab 页，由 JS 控制显示哪一个 -->
+  <main class="container">
+
+    <!-- 页面 1：本月预算（周期 + 账单明细合并） -->
+    <div class="page active" id="page-cycle">
+      <!-- 周期与预算 -->
+      <section class="card">
+        <h2 class="card-title">周期与预算</h2>
+
+        <div class="plan-form">
+          <label class="field">
+            <span class="field-label">开始日期</span>
+            <input type="date" id="planStart">
+          </label>
+          <label class="field">
+            <span class="field-label">记账天数</span>
+            <input type="number" id="planDays" inputmode="numeric" placeholder="30" min="1" step="1">
+          </label>
+        </div>
+
+        <!-- 改动日期或天数时实时显示剩余天数 -->
+        <div class="plan-live" id="planLive"></div>
+
+        <label class="field">
+          <span class="field-label">这段时间总预算（¥）</span>
+          <input type="number" id="planBudget" inputmode="decimal" placeholder="3000" step="0.01" min="0">
+        </label>
+
+        <button class="btn-save" id="savePlanBtn">保存周期与预算</button>
+
+        <div class="plan-result" id="planResult">
+          <!-- 进度和预算情况由 JS 生成 -->
+        </div>
+      </section>
+
+      <!-- 账单明细 -->
+      <section class="card">
+        <h2 class="card-title">账单明细</h2>
+        <ul class="record-list" id="recordList">
+          <!-- 记录由 JS 生成 -->
+        </ul>
+        <p class="empty-tip" id="emptyTip">还没有记录，点底部 + 记第一笔吧～</p>
+      </section>
+    </div>
+
+    <!-- 页面 2：记一笔 -->
+    <div class="page" id="page-add">
+      <section class="card">
+        <h2 class="card-title">记一笔</h2>
+
+        <label class="field">
+          <span class="field-label">金额</span>
+          <input type="number" id="amount" inputmode="decimal" placeholder="0.00" step="0.01" min="0">
+        </label>
+
+        <div class="field">
+          <span class="field-label">分类</span>
+          <div class="category-grid" id="categoryGrid">
+            <!-- 分类按钮由 JS 生成，见 app.js -->
+          </div>
+        </div>
+
+        <label class="field">
+          <span class="field-label">备注（可选）</span>
+          <input type="text" id="note" placeholder="比如：午饭、打车...">
+        </label>
+
+        <label class="field">
+          <span class="field-label">日期</span>
+          <input type="date" id="date">
+        </label>
+
+        <button class="btn-save" id="saveBtn">保存</button>
+      </section>
+    </div>
+
+    <!-- 页面 3：统计（本月 + 历史各月） -->
+    <div class="page" id="page-stats">
+      <!-- 第一部分：本月统计 -->
+      <section class="card">
+        <h2 class="card-title">本月分类统计</h2>
+        <div class="stats" id="stats">
+          <!-- 本月统计条由 JS 生成 -->
+        </div>
+      </section>
+
+      <!-- 第二部分：历史各月统计（从新到旧） -->
+      <section class="card">
+        <h2 class="card-title">历史月份</h2>
+        <div id="historyStats">
+          <!-- 历史各月由 JS 生成 -->
+        </div>
+      </section>
+    </div>
+
+    <!-- 页面 4：规划（原来的预算页，改名） -->
+    <div class="page" id="page-budget">
+      <section class="card">
+        <h2 class="card-title">预算规划</h2>
+
+        <!-- 其他预算（最多3条，名称+计划金额+已花） -->
+        <div class="budget-part">
+          <div class="budget-part-title">
+            其他预算
+            <span class="budget-count" id="otherBudgetCount">0 / 3</span>
+          </div>
+
+          <div class="other-list" id="otherBudgetList">
+            <!-- 条目由 JS 生成 -->
+          </div>
+
+          <div class="other-add" id="otherAddBox">
+            <input type="text" id="otherName" placeholder="想买什么？如：耳机">
+            <div class="other-add-row">
+              <input type="number" id="otherPlan" inputmode="decimal" placeholder="计划金额" step="0.01" min="0">
+              <input type="number" id="otherSpent" inputmode="decimal" placeholder="已花（可选）" step="0.01" min="0">
+            </div>
+            <button class="btn-mini btn-add" id="addOtherBtn">+ 添加</button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- 页面 5：我的（主题设置） -->
+    <div class="page" id="page-me">
+      <section class="card">
+        <h2 class="card-title">应用主题</h2>
+        <div class="theme-grid" id="themeGrid">
+          <!-- 主题卡片由 JS 生成 -->
+        </div>
+        <p class="me-hint">选一个主题，整个应用的配色会立即改变。你的选择会保存在本机，下次打开还是这个主题。</p>
+      </section>
+    </div>
+
+  </main>
+
+  <!-- 底部导航栏：4 个标签 + 中间凸起 + -->
+  <nav class="tabbar">
+    <button class="tab-item active" data-page="page-cycle">
+      <span class="tab-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="8" y1="3" x2="8" y2="7"/><line x1="16" y1="3" x2="16" y2="7"/></svg>
+      </span>
+      <span class="tab-label">本月预算</span>
+    </button>
+
+    <button class="tab-item" data-page="page-stats">
+      <span class="tab-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+      </span>
+      <span class="tab-label">统计</span>
+    </button>
+
+    <!-- 中间凸起的 + 按钮 -->
+    <button class="tab-add" data-page="page-add" aria-label="记一笔">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+    </button>
+
+    <button class="tab-item" data-page="page-budget">
+      <span class="tab-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="14" rx="2"/><path d="M2 10h20"/><line x1="6" y1="15" x2="10" y2="15"/></svg>
+      </span>
+      <span class="tab-label">规划</span>
+    </button>
+
+    <button class="tab-item" data-page="page-me">
+      <span class="tab-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
+      </span>
+      <span class="tab-label">我的</span>
+    </button>
+  </nav>
+
+  <script src="app.js"></script>
+</body>
+</html>
