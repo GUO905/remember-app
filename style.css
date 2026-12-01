@@ -107,21 +107,13 @@ body {
   margin-bottom: 16px;
 }
 
-.summary {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.summary-label {
-  font-size: 13px;
-  opacity: 0.9;
-}
-
-.summary-amount {
-  font-size: 34px;
-  font-weight: 700;
+/* 顶部标题下的装饰文字 */
+.header-deco {
+  font-size: 15px;
+  line-height: 1.6;
+  opacity: 0.95;
   letter-spacing: 1px;
+  white-space: pre-wrap; /* 保留你写的空格，让符号按排版显示 */
 }
 
 /* ===== 内容容器 ===== */

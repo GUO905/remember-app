@@ -518,9 +518,6 @@ function renderStats() {
   const monthRecords = records.filter(r => r.date.startsWith(thisMonth));
   const total = monthRecords.reduce((sum, r) => sum + r.amount, 0);
 
-  // 更新顶部总额
-  document.getElementById('monthTotal').textContent = `¥${formatMoney(total)}`;
-
   // 按分类汇总金额
   const byCategory = {};
   monthRecords.forEach(r => {
