@@ -65,9 +65,9 @@
       <!-- 账单明细 -->
       <section class="card">
         <h2 class="card-title">账单明细</h2>
-        <ul class="record-list" id="recordList">
-          <!-- 记录由 JS 生成 -->
-        </ul>
+        <div class="record-list" id="recordList">
+          <!-- 按日期分组的记录由 JS 生成 -->
+        </div>
         <p class="empty-tip" id="emptyTip">还没有记录，点底部 + 记第一笔吧～</p>
       </section>
     </div>
@@ -124,31 +124,18 @@
       </section>
     </div>
 
-    <!-- 页面 4：规划（原来的预算页，改名） -->
+    <!-- 页面 4：规划（备忘录式清单） -->
     <div class="page" id="page-budget">
       <section class="card">
-        <h2 class="card-title">预算规划</h2>
-
-        <!-- 其他预算（最多3条，名称+计划金额+已花） -->
-        <div class="budget-part">
-          <div class="budget-part-title">
-            其他预算
-            <span class="budget-count" id="otherBudgetCount">0 / 3</span>
-          </div>
-
-          <div class="other-list" id="otherBudgetList">
-            <!-- 条目由 JS 生成 -->
-          </div>
-
-          <div class="other-add" id="otherAddBox">
-            <input type="text" id="otherName" placeholder="想买什么？如：耳机">
-            <div class="other-add-row">
-              <input type="number" id="otherPlan" inputmode="decimal" placeholder="计划金额" step="0.01" min="0">
-              <input type="number" id="otherSpent" inputmode="decimal" placeholder="已花（可选）" step="0.01" min="0">
-            </div>
-            <button class="btn-mini btn-add" id="addOtherBtn">+ 添加</button>
-          </div>
+        <div class="budget-head">
+          <h2 class="card-title">预算规划</h2>
+          <button class="icon-add" id="addListBtn" aria-label="新建清单">+</button>
         </div>
+        <p class="budget-hint">点 + 新建清单，可以建任意多个。</p>
+        <div class="memo-list" id="memoList">
+          <!-- 备忘录卡片由 JS 生成 -->
+        </div>
+        <button class="btn-add" id="addListBtn2">+ 添加</button>
       </section>
     </div>
 
@@ -200,6 +187,25 @@
       <span class="tab-label">我的</span>
     </button>
   </nav>
+
+  <!-- 新建清单弹窗 -->
+  <div class="modal-mask" id="listModal">
+    <div class="modal-box">
+      <div class="modal-title">新建清单</div>
+      <label class="field">
+        <span class="field-label">计划清单</span>
+        <input type="text" id="newListName" placeholder="比如：旅行基金">
+      </label>
+      <label class="field">
+        <span class="field-label">预算金额（¥）</span>
+        <input type="number" id="newListBudget" inputmode="decimal" placeholder="1000" step="0.01" min="0">
+      </label>
+      <div class="modal-actions">
+        <button class="modal-btn cancel" id="cancelListBtn">取消</button>
+        <button class="modal-btn confirm" id="confirmListBtn">创建</button>
+      </div>
+    </div>
+  </div>
 
   <script src="app.js"></script>
 </body>

@@ -32,8 +32,7 @@ const DEFAULT_ICON = CATEGORIES[CATEGORIES.length - 1].icon;
 // localStorage 里存数据的钥匙（同一个网址下固定不变）
 const STORAGE_KEY = 'myAccountBook_records';
 const PLAN_KEY = 'myAccountBook_plan';
-const OTHER_BUDGET_KEY = 'myAccountBook_otherBudget';   // 其他预算清单（最多3条）
-const OTHER_LIMIT = 3;                                   // 其他预算上限
+const OTHER_BUDGET_KEY = 'myAccountBook_otherBudget';   // 清单列表（数量不限）
 const THEME_KEY = 'myAccountBook_theme';                  // 当前主题
 
 // 可选主题列表：id 对应 CSS 里的 body[data-theme="xxx"]
@@ -71,10 +70,30 @@ function savePlan(plan) {
   localStorage.setItem(PLAN_KEY, JSON.stringify(plan));
 }
 
-// 读取其他预算清单（没有返回空数组）
+// 读取清单列表（没有返回空数组）
+// 兼容旧数据：旧格式 {id,name,plan,spent} 转成新格式 {id,name,budget,items,collapsed}
 function loadOtherBudgets() {
   const data = localStorage.getItem(OTHER_BUDGET_KEY);
-  return data ? JSON.parse(data) : [];
+  if (!data) return [];
+  const list = JSON.parse(data);
+  return list.map(item => {
+    if (item.items) return item; // 已是新格式
+    return {
+      id: item.id,
+      name: item.name,
+      budget: item.plan || 0,
+      items: item.spent > 0 ? [{ id: item.id + '-old', text: '已有花费', cost: item.spent, done: true }] : [],
+      collapsed: false
+    };
+  });
+}
+
+// 计算某张清单的现在可支配金额：预算 - 已打勾条目的费用之和
+function getAvailable(list) {
+  const spentDone = list.items
+    .filter(it => it.done)
+    .reduce((sum, it) => sum + (it.cost || 0), 0);
+  return list.budget - spentDone;
 }
 
 // 保存其他预算清单
@@ -112,6 +131,12 @@ function getToday() {
 function formatDate(dateStr) {
   const parts = dateStr.split('-');
   return `${parts[1]}月${parts[2]}日`;
+}
+
+// 把 YYYY-MM-DD 显示成星期几，如「周一」
+function getWeekday(dateStr) {
+  const names = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+  return names[parseDate(dateStr).getDay()];
 }
 
 // 把 YYYY-MM-DD 字符串转成 Date 对象（按本地时区的当天 0 点）
@@ -296,48 +321,98 @@ function renderThemes() {
   });
 }
 
-// 渲染预算规划（其他预算）
+// 渲染预算规划：一张张备忘录卡片
 function renderBudgetPlanner() {
   const list = loadOtherBudgets();
-  const box = document.getElementById('otherBudgetList');
-  const countEl = document.getElementById('otherBudgetCount');
-  const addBox = document.getElementById('otherAddBox');
-
-  countEl.textContent = `${list.length} / ${OTHER_LIMIT}`;
+  const box = document.getElementById('memoList');
   box.innerHTML = '';
 
-  list.forEach(item => {
-    const row = document.createElement('div');
-    row.className = 'other-item';
-    const spent = item.spent || 0;
-    const left = item.plan - spent;
-    row.innerHTML = `
-      <div class="other-item-head">
-        <span class="other-name">${escapeHtml(item.name)}</span>
-        <span class="other-amount">¥${formatMoney(spent)} / ¥${formatMoney(item.plan)}</span>
-        <button class="btn-delete" title="删除">×</button>
-      </div>
-      <div class="other-bar-wrap">
-        <div class="other-bar" style="width: ${item.plan > 0 ? Math.min((spent / item.plan) * 100, 100) : 0}%"></div>
-      </div>
-      <div class="other-item-foot">
-        <span class="${left < 0 ? 'danger' : ''}">${left < 0 ? '已超 ¥' + formatMoney(-left) : '还剩 ¥' + formatMoney(left)}</span>
-        <button class="btn-add-spent">+ 记已花</button>
-      </div>
-    `;
-    // 删除
-    row.querySelector('.btn-delete').addEventListener('click', () => {
-      deleteOtherBudget(item.id);
-    });
-    // 追加已花金额
-    row.querySelector('.btn-add-spent').addEventListener('click', () => {
-      addOtherSpent(item.id);
-    });
-    box.appendChild(row);
-  });
+  if (list.length === 0) {
+    box.innerHTML = '<p class="empty-tip">还没有清单，点右上角 + 新建一个吧～</p>';
+    return;
+  }
 
-  // 到达上限就隐藏添加框
-  addBox.style.display = list.length >= OTHER_LIMIT ? 'none' : 'block';
+  list.forEach(item => {
+    const card = document.createElement('div');
+    card.className = 'memo-card' + (item.collapsed ? ' collapsed' : '');
+    const avail = getAvailable(item);
+
+    // 备忘录外部：名称 + 预算 + 现在可支配
+    const head = document.createElement('div');
+    head.className = 'memo-head';
+    head.innerHTML = `
+      <div class="memo-head-main">
+        <div class="memo-name">${escapeHtml(item.name)}</div>
+        <div class="memo-budget">预算 ¥${formatMoney(item.budget)}</div>
+      </div>
+      <div class="memo-right">
+        <div class="memo-avail-label">现在可支配</div>
+        <div class="memo-avail-value ${avail < 0 ? 'danger' : ''}">¥${formatMoney(avail)}</div>
+      </div>
+      <span class="memo-arrow">${item.collapsed ? '▾' : '▴'}</span>
+    `;
+    // 点外部展开/收起
+    head.addEventListener('click', () => toggleMemo(item.id));
+    card.appendChild(head);
+
+    // 备忘录内部：条目清单
+    const body = document.createElement('div');
+    body.className = 'memo-body';
+
+    const items = item.items || [];
+    if (items.length === 0) {
+      const tip = document.createElement('div');
+      tip.className = 'todo-empty';
+      tip.textContent = '还没写东西，在下面输入 + 费用，按回车添加';
+      body.appendChild(tip);
+    }
+
+    items.forEach(t => {
+      const row = document.createElement('div');
+      row.className = 'todo-item' + (t.done ? ' done' : '');
+      row.innerHTML = `
+        <button class="todo-check" title="${t.done ? '取消完成' : '标记完成'}">${t.done ? '✓' : ''}</button>
+        <span class="todo-text">${escapeHtml(t.text)}</span>
+        <span class="todo-cost">¥${formatMoney(t.cost || 0)}</span>
+        <button class="btn-delete-small" title="删除">×</button>
+      `;
+      // 打勾 / 取消
+      row.querySelector('.todo-check').addEventListener('click', () => toggleTodo(item.id, t.id));
+      // 删除这条
+      row.querySelector('.btn-delete-small').addEventListener('click', () => deleteTodo(item.id, t.id));
+      body.appendChild(row);
+    });
+
+    // 输入一项 + 费用，回车添加
+    const addRow = document.createElement('div');
+    addRow.className = 'todo-add-row';
+    addRow.innerHTML = `
+      <input type="text" class="todo-name" placeholder="要买什么？">
+      <input type="number" class="todo-cost-input" inputmode="decimal" placeholder="费用" step="0.01" min="0">
+    `;
+    const nameInput = addRow.querySelector('.todo-name');
+    const costInput = addRow.querySelector('.todo-cost-input');
+    // 任一输入框按回车都添加
+    [nameInput, costInput].forEach(inp => {
+      inp.addEventListener('keydown', e => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          addTodo(item.id, nameInput.value, costInput.value);
+        }
+      });
+    });
+    body.appendChild(addRow);
+
+    // 删除整张清单
+    const delBtn = document.createElement('button');
+    delBtn.className = 'memo-delete';
+    delBtn.textContent = '删除这张清单';
+    delBtn.addEventListener('click', () => deleteList(item.id));
+    body.appendChild(delBtn);
+
+    card.appendChild(body);
+    box.appendChild(card);
+  });
 }
 
 // 简单转义，防止输入内容破坏页面
@@ -367,14 +442,14 @@ function renderCategories() {
   });
 }
 
-// 渲染账单列表
+// 渲染账单列表：按日期分组，每天一个标题，下面是当天所有账单
 function renderRecords() {
   const records = loadRecords();
   const list = document.getElementById('recordList');
   const emptyTip = document.getElementById('emptyTip');
   list.innerHTML = '';
 
-  // 按日期倒序，最新在上面
+  // 按日期倒序，最新在上面；同一天里按添加时间倒序
   records.sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
 
   if (records.length === 0) {
@@ -383,23 +458,53 @@ function renderRecords() {
   }
   emptyTip.style.display = 'none';
 
+  // 先按日期把账单分组：{ date, items, total }
+  const groups = [];
   records.forEach(record => {
-    const li = document.createElement('li');
-    li.className = 'record-item';
-    li.innerHTML = `
-      <span class="record-icon">${getIcon(record.category)}</span>
-      <div class="record-info">
-        <div class="record-name">${record.category}</div>
-        <div class="record-meta">${formatDate(record.date)}${record.note ? ' · ' + record.note : ''}</div>
-      </div>
-      <span class="record-amount">-¥${formatMoney(record.amount)}</span>
-      <button class="btn-delete" title="删除">×</button>
+    let group = groups.find(g => g.date === record.date);
+    if (!group) {
+      group = { date: record.date, items: [], total: 0 };
+      groups.push(group);
+    }
+    group.items.push(record);
+    group.total += record.amount;
+  });
+
+  // 每一组渲染一个日期标题 + 当天的账单
+  groups.forEach(group => {
+    const dayBox = document.createElement('div');
+    dayBox.className = 'day-group';
+
+    // 日期标题（左上角日期 + 星期 + 当天合计）
+    const head = document.createElement('div');
+    head.className = 'day-head';
+    head.innerHTML = `
+      <span class="day-title">${formatDate(group.date)} <span class="day-weekday">${getWeekday(group.date)}</span></span>
+      <span class="day-total">-¥${formatMoney(group.total)}</span>
     `;
-    // 绑定删除按钮
-    li.querySelector('.btn-delete').addEventListener('click', () => {
-      deleteRecord(record.id);
+    dayBox.appendChild(head);
+
+    // 当天每条账单
+    group.items.forEach(record => {
+      const row = document.createElement('div');
+      row.className = 'record-item';
+      row.innerHTML = `
+        <span class="record-icon">${getIcon(record.category)}</span>
+        <div class="record-info">
+          <div class="record-name">${record.category}</div>
+          ${record.note ? `<div class="record-meta">${record.note}</div>` : ''}
+        </div>
+        <span class="record-amount">-¥${formatMoney(record.amount)}</span>
+        <button class="btn-delete" title="删除">×</button>
+      `;
+      // 绑定删除按钮
+      row.querySelector('.btn-delete').addEventListener('click', () => {
+        deleteRecord(record.id);
+      });
+      dayBox.appendChild(row);
     });
-    list.appendChild(li);
+
+    list.appendChild(dayBox);
   });
 }
 
@@ -610,77 +715,115 @@ function savePlanFromForm() {
   updatePlanLive();
 }
 
-// 添加一条其他预算
-function addOtherBudget() {
-  const list = loadOtherBudgets();
-  if (list.length >= OTHER_LIMIT) {
-    alert('其他预算最多 3 条');
-    return;
-  }
+// ------- 备忘录清单操作 -------
 
-  const nameInput = document.getElementById('otherName');
-  const planInput = document.getElementById('otherPlan');
-  const spentInput = document.getElementById('otherSpent');
+// 打开新建清单弹窗
+function openListModal() {
+  document.getElementById('newListName').value = '';
+  document.getElementById('newListBudget').value = '';
+  document.getElementById('listModal').classList.add('show');
+  setTimeout(() => document.getElementById('newListName').focus(), 50);
+}
+
+// 关闭新建清单弹窗
+function closeListModal() {
+  document.getElementById('listModal').classList.remove('show');
+}
+
+// 确认新建清单
+function createList() {
+  const nameInput = document.getElementById('newListName');
+  const budgetInput = document.getElementById('newListBudget');
 
   const name = nameInput.value.trim();
   if (!name) {
-    alert('请填写名称');
+    alert('请填写计划清单名称');
     nameInput.focus();
     return;
   }
-  const plan = parseFloat(planInput.value);
-  if (planInput.value === '' || isNaN(plan) || plan < 0) {
-    alert('请输入有效的计划金额');
-    planInput.focus();
+  const budget = parseFloat(budgetInput.value);
+  if (budgetInput.value === '' || isNaN(budget) || budget < 0) {
+    alert('请输入有效的预算金额');
+    budgetInput.focus();
     return;
   }
-  let spent = 0;
-  if (spentInput.value !== '') {
-    spent = parseFloat(spentInput.value);
-    if (isNaN(spent) || spent < 0) {
-      alert('已花金额无效');
-      spentInput.focus();
-      return;
-    }
-  }
 
+  const list = loadOtherBudgets();
   list.push({
     id: Date.now() + Math.random(), // 避免同一毫秒添加重复
     name: name,
-    plan: plan,
-    spent: spent
+    budget: budget,
+    items: [],
+    collapsed: false
   });
   saveOtherBudgets(list);
 
-  // 清空输入框
-  nameInput.value = '';
-  planInput.value = '';
-  spentInput.value = '';
-
+  closeListModal();
   renderBudgetPlanner();
 }
 
-// 删除一条其他预算
-function deleteOtherBudget(id) {
-  if (!confirm('确定删除这条规划吗？')) return;
-  const list = loadOtherBudgets().filter(item => item.id !== id);
+// 展开 / 收起某张清单
+function toggleMemo(id) {
+  const list = loadOtherBudgets();
+  const item = list.find(x => x.id === id);
+  if (!item) return;
+  item.collapsed = !item.collapsed;
   saveOtherBudgets(list);
   renderBudgetPlanner();
 }
 
-// 给某条其他预算追加已花金额
-function addOtherSpent(id) {
-  const list = loadOtherBudgets();
-  const item = list.find(x => x.id === id);
-  if (!item) return;
-  const input = prompt(`「${item.name}」本次追加花了多少钱？\n当前已花 ¥${formatMoney(item.spent || 0)}`, '');
-  if (input === null) return; // 取消
-  const add = parseFloat(input);
-  if (isNaN(add) || add <= 0) {
-    alert('请输入有效的金额');
+// 往某张清单里添加一条（回车触发）
+function addTodo(listId, text, costStr) {
+  const textVal = String(text).trim();
+  if (!textVal) {
+    alert('请写下要买的东西');
     return;
   }
-  item.spent = (item.spent || 0) + add;
+  const cost = parseFloat(costStr);
+  if (costStr === '' || isNaN(cost) || cost < 0) {
+    alert('请输入有效的费用');
+    return;
+  }
+
+  const list = loadOtherBudgets();
+  const item = list.find(x => x.id === listId);
+  if (!item) return;
+  item.items.push({
+    id: Date.now() + Math.random(),
+    text: textVal,
+    cost: cost,
+    done: false // 新加的是待处理圆圈
+  });
+  saveOtherBudgets(list);
+  renderBudgetPlanner();
+}
+
+// 打勾 / 取消完成：只有打勾的才扣可支配
+function toggleTodo(listId, todoId) {
+  const list = loadOtherBudgets();
+  const item = list.find(x => x.id === listId);
+  if (!item) return;
+  const todo = item.items.find(t => t.id === todoId);
+  if (!todo) return;
+  todo.done = !todo.done;
+  saveOtherBudgets(list);
+  renderBudgetPlanner(); // 重新渲染时可支配金额会自动重算
+}
+
+// 删除某条
+function deleteTodo(listId, todoId) {
+  const list = loadOtherBudgets();
+  const item = list.find(x => x.id === listId);
+  if (!item) return;
+  item.items = item.items.filter(t => t.id !== todoId);
+  saveOtherBudgets(list);
+  renderBudgetPlanner();
+}
+
+// 删除整张清单
+function deleteList(id) {
+  if (!confirm('确定删除这张清单吗？')) return;
+  const list = loadOtherBudgets().filter(item => item.id !== id);
   saveOtherBudgets(list);
   renderBudgetPlanner();
 }
@@ -726,7 +869,15 @@ function init() {
   // 绑定按钮
   document.getElementById('saveBtn').addEventListener('click', addRecord);
   document.getElementById('savePlanBtn').addEventListener('click', savePlanFromForm);
-  document.getElementById('addOtherBtn').addEventListener('click', addOtherBudget);
+
+  // 新建清单弹窗：+ 打开、取消关闭、确定创建、点遮罩关闭
+  document.getElementById('addListBtn').addEventListener('click', openListModal);
+  document.getElementById('addListBtn2').addEventListener('click', openListModal);
+  document.getElementById('cancelListBtn').addEventListener('click', closeListModal);
+  document.getElementById('confirmListBtn').addEventListener('click', createList);
+  document.getElementById('listModal').addEventListener('click', e => {
+    if (e.target.id === 'listModal') closeListModal();
+  });
 
   // 改动起止时间时，实时更新天数和"还剩多少天"
   document.getElementById('planStart').addEventListener('change', updatePlanLive);
